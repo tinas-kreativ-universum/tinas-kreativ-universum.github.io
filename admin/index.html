@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tina's Kreativ-Universum – Bild-Upload Admin</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Bild-Upload Admin</h1>
+    <div class="auth-controls">
+      <span id="auth-status" class="badge badge-muted">Nicht angemeldet</span>
+      <button id="btn-signin" class="btn btn-primary" type="button">Mit Google anmelden</button>
+      <button id="btn-signout" class="btn btn-secondary hidden" type="button">Abmelden</button>
+      <button id="btn-settings" class="btn btn-icon" type="button" title="Einstellungen">⚙️</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="settings-panel" class="card hidden">
+      <h2>Google API Einstellungen</h2>
+      <p class="hint">Diese Werte werden lokal in deinem Browser (<code>localStorage</code>) gespeichert.</p>
+      <form id="settings-form" class="form-grid">
+        <label>
+          <span>OAuth Client ID</span>
+          <input type="text" id="cfg-client-id" placeholder="123456-abc.apps.googleusercontent.com" required>
+        </label>
+        <label>
+          <span>Google Spreadsheet ID</span>
+          <input type="text" id="cfg-spreadsheet-id" placeholder="1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms" required>
+        </label>
+        <label>
+          <span>Google Drive Hauptordner ID (für Kategorie-Unterordner)</span>
+          <input type="text" id="cfg-drive-folder-id" placeholder="1AbCdEfGhIjKlMnOpQrStUvWxYz" required>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Speichern</button>
+          <button type="button" id="btn-close-settings" class="btn btn-secondary">Schließen</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="workspace" class="card hidden">
+      <div class="toolbar">
+        <input type="search" id="search-input" placeholder="Artikel suchen (Name oder Kategorie ID)...">
+        <label class="checkbox-label">
+          <input type="checkbox" id="filter-missing">
+          <span>Nur ohne Bild</span>
+        </label>
+        <button id="btn-refresh" class="btn btn-secondary" type="button">Aktualisieren</button>
+      </div>
+
+      <div id="status-banner" class="banner hidden"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Zeile</th>
+              <th>Kat.</th>
+              <th>Name</th>
+              <th>Aktuelle Bilder (Src)</th>
+              <th>Neues Bild hochladen</th>
+            </tr>
+          </thead>
+          <tbody id="items-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="welcome-panel" class="card">
+      <h2>Willkommen</h2>
+      <p>Bitte melde dich oben mit deinem Google-Konto an, um Artikel aus dem <strong>Items</strong>-Tabellenblatt zu laden und Bilder in Google Drive hochzuladen.</p>
+      <p class="hint">Falls du die API-Daten noch nicht hinterlegt hast, klicke oben rechts auf ⚙️.</p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
