@@ -7,6 +7,7 @@ const SCOPES = [
 let accessToken = null;
 let tokenClient = null;
 let items = [];
+let categoryFolders = {};
 
 const els = {
   authStatus: document.getElementById('auth-status'),
@@ -112,11 +113,16 @@ async function loadItems() {
   els.itemsBody.innerHTML = '<tr><td colspan="5">Lade Artikel...</td></tr>';
 
   try {
-    const range = encodeURIComponent('Items!A:G');
-    const data = await apiFetch(
-      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}`
-    );
-    const rows = data.values || [];
+    const itemsRange = encodeURIComponent('Items!A:G');
+    const categoriesRange = encodeURIComponent('Categories!A:Z');
+    const [itemsData, categoriesData] = await Promise.all([
+      apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${itemsRange}`),
+      apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${categoriesRange}`),
+    ]);
+
+    categoryFolders = parseCategoryFolders(categoriesData.values || []);
+
+    const rows = itemsData.values || [];
     items = rows.slice(1).map((row, idx) => ({
       rowNumber: idx + 2,
       categoryId: (row[0] || '').trim(),
@@ -129,6 +135,27 @@ async function loadItems() {
     showBanner(`Fehler beim Laden der Tabelle: ${err.message}`, 'error');
     els.itemsBody.innerHTML = '';
   }
+}
+
+function parseCategoryFolders(rows) {
+  if (rows.length < 2) return {};
+  const headers = rows[0].map((h) => (h || '').trim().toLowerCase());
+  const idIdx = headers.findIndex((h) => h === 'id' || h === 'category id');
+  const folderIdx = headers.findIndex((h) => h === 'image folder');
+
+  if (idIdx === -1 || folderIdx === -1) {
+    throw new Error('Spalten "ID" oder "Image Folder" im Tabellenblatt "Categories" nicht gefunden.');
+  }
+
+  const map = {};
+  for (const row of rows.slice(1)) {
+    const id = (row[idIdx] || '').trim();
+    const folder = (row[folderIdx] || '').trim();
+    if (id && folder) {
+      map[id] = folder;
+    }
+  }
+  return map;
 }
 
 function renderItems() {
@@ -151,10 +178,15 @@ function renderItems() {
 
   els.itemsBody.innerHTML = '';
   for (const item of filtered) {
+    const folderName = categoryFolders[item.categoryId];
+    const catLabel = item.categoryId
+      ? (folderName ? `${item.categoryId} (${folderName})` : `${item.categoryId} (?)`)
+      : '—';
+
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>${item.rowNumber}</td>
-      <td>${escapeHtml(item.categoryId || '—')}</td>
+      <td>${escapeHtml(catLabel)}</td>
       <td>${escapeHtml(item.name)}</td>
       <td class="src-list">${escapeHtml(item.src || '—')}</td>
       <td>
@@ -206,9 +238,50 @@ async function getOrCreateCategoryFolder(categoryId, rootFolderId) {
   return created.id;
 }
 
-async function uploadFileToDrive(file, folderId) {
+function slugifyName(name) {
+  return name
+    .toLowerCase()
+    .replaceAll('ä', 'ae')
+    .replaceAll('ö', 'oe')
+    .replaceAll('ü', 'ue')
+    .replaceAll('ß', 'ss')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+function getFileExtension(file) {
+  const parts = file.name.split('.');
+  if (parts.length > 1) {
+    return parts.pop().toLowerCase();
+  }
+  if (file.type === 'image/png') return 'png';
+  if (file.type === 'image/webp') return 'webp';
+  return 'jpg';
+}
+
+function buildTargetFilename(item, file) {
+  const base = slugifyName(item.name) || 'image';
+  const ext = getFileExtension(file);
+  const existing = item.src
+    ? item.src.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+    : [];
+
+  if (existing.length === 0) {
+    return `${base}.${ext}`;
+  }
+
+  let index = existing.length + 1;
+  while (existing.includes(`${base}${index}.${ext}`)) {
+    index += 1;
+  }
+  return `${base}${index}.${ext}`;
+}
+
+async function uploadFileToDrive(file, folderId, targetFilename) {
   const metadata = {
-    name: file.name,
+    name: targetFilename,
     parents: [folderId],
   };
 
@@ -253,20 +326,27 @@ async function handleUpload(item, fileInput, uploadBtn) {
     return;
   }
 
+  const folderName = categoryFolders[item.categoryId];
+  if (!folderName) {
+    showBanner(`Kein "Image Folder" für Category ID "${item.categoryId}" im Tabellenblatt "Categories" gefunden.`, 'error');
+    return;
+  }
+
   uploadBtn.disabled = true;
   uploadBtn.textContent = 'Lädt...';
   hideBanner();
 
   try {
-    const folderId = await getOrCreateCategoryFolder(item.categoryId, driveFolderId);
-    const uploaded = await uploadFileToDrive(file, folderId);
+    const folderId = await getOrCreateCategoryFolder(folderName, driveFolderId);
+    const targetFilename = buildTargetFilename(item, file);
+    const uploaded = await uploadFileToDrive(file, folderId, targetFilename);
 
     const updatedSrc = item.src ? `${item.src}, ${uploaded.name}` : uploaded.name;
     await updateSheetSrc(item.rowNumber, updatedSrc);
 
     item.src = updatedSrc;
     renderItems();
-    showBanner(`"${uploaded.name}" in Ordner "${item.categoryId}" hochgeladen und in Zeile ${item.rowNumber} eingetragen.`);
+    showBanner(`"${uploaded.name}" in Ordner "${folderName}" hochgeladen und in Zeile ${item.rowNumber} eingetragen.`);
   } catch (err) {
     showBanner(`Upload fehlgeschlagen: ${err.message}`, 'error');
     uploadBtn.disabled = false;
