@@ -220,7 +220,7 @@ function renderItems() {
       <td>${item.rowNumber}</td>
       <td>${escapeHtml(catLabel)}</td>
       <td>${escapeHtml(item.name)}</td>
-      <td class="src-list">${escapeHtml(item.src || '—')}</td>
+      <td class="src-cell"></td>
       <td>
         <div class="upload-cell">
           <input type="file" accept="image/*">
@@ -229,10 +229,87 @@ function renderItems() {
       </td>
     `;
 
+    renderSrcCell(tr.querySelector('.src-cell'), item);
+
     const fileInput = tr.querySelector('input[type="file"]');
-    const uploadBtn = tr.querySelector('button');
+    const uploadBtn = tr.querySelector('.upload-cell button');
     uploadBtn.addEventListener('click', () => handleUpload(item, fileInput, uploadBtn));
     els.itemsBody.appendChild(tr);
+  }
+}
+
+function parseSrcList(src) {
+  if (!src) return [];
+  return src.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function renderSrcCell(td, item) {
+  const files = parseSrcList(item.src);
+  td.innerHTML = '';
+
+  if (files.length === 0) {
+    td.innerHTML = '<span class="src-list">—</span>';
+    return;
+  }
+
+  if (files.length === 1) {
+    td.innerHTML = `<span class="src-list">${escapeHtml(files[0])}</span>`;
+    return;
+  }
+
+  const ul = document.createElement('ul');
+  ul.className = 'src-order-list';
+
+  files.forEach((filename, idx) => {
+    const li = document.createElement('li');
+    li.className = 'src-order-item';
+
+    const span = document.createElement('span');
+    span.className = 'src-list';
+    span.textContent = filename;
+
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'btn btn-mini';
+    upBtn.textContent = '↑';
+    upBtn.title = 'Nach oben';
+    upBtn.disabled = idx === 0;
+    upBtn.addEventListener('click', () => handleReorder(item, idx, -1, td));
+
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'btn btn-mini';
+    downBtn.textContent = '↓';
+    downBtn.title = 'Nach unten';
+    downBtn.disabled = idx === files.length - 1;
+    downBtn.addEventListener('click', () => handleReorder(item, idx, 1, td));
+
+    li.append(span, upBtn, downBtn);
+    ul.appendChild(li);
+  });
+
+  td.appendChild(ul);
+}
+
+async function handleReorder(item, index, direction, td) {
+  const files = parseSrcList(item.src);
+  const targetIndex = index + direction;
+  if (targetIndex < 0 || targetIndex >= files.length) return;
+
+  [files[index], files[targetIndex]] = [files[targetIndex], files[index]];
+  const updatedSrc = files.join(', ');
+
+  td.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  hideBanner();
+
+  try {
+    await updateSheetSrc(item.rowNumber, updatedSrc);
+    item.src = updatedSrc;
+    renderSrcCell(td, item);
+    showBanner(`Reihenfolge für "${item.name}" gespeichert.`);
+  } catch (err) {
+    renderSrcCell(td, item);
+    showBanner(`Fehler beim Speichern der Reihenfolge: ${err.message}`, 'error');
   }
 }
 

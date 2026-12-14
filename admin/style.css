@@ -216,6 +216,31 @@ th {
   word-break: break-word;
 }
 
+.src-order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.src-order-item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.src-order-item .src-list {
+  flex: 1;
+}
+
+.btn-mini {
+  padding: 0.15rem 0.4rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+}
+
 .upload-cell {
   display: flex;
   align-items: center;
