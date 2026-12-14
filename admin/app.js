@@ -243,17 +243,26 @@ function parseSrcList(src) {
   return src.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+function createThumb(folderName, filename) {
+  if (!folderName) return null;
+  const img = document.createElement('img');
+  img.className = 'src-thumb';
+  img.src = `../img_256/${encodeURIComponent(folderName)}/${encodeURIComponent(filename)}`;
+  img.alt = filename;
+  img.loading = 'lazy';
+  img.addEventListener('error', () => {
+    img.style.display = 'none';
+  });
+  return img;
+}
+
 function renderSrcCell(td, item) {
   const files = parseSrcList(item.src);
+  const folderName = categoryFolders[item.categoryId];
   td.innerHTML = '';
 
   if (files.length === 0) {
     td.innerHTML = '<span class="src-list">—</span>';
-    return;
-  }
-
-  if (files.length === 1) {
-    td.innerHTML = `<span class="src-list">${escapeHtml(files[0])}</span>`;
     return;
   }
 
@@ -264,27 +273,34 @@ function renderSrcCell(td, item) {
     const li = document.createElement('li');
     li.className = 'src-order-item';
 
+    const thumb = createThumb(folderName, filename);
+    if (thumb) li.appendChild(thumb);
+
     const span = document.createElement('span');
     span.className = 'src-list';
     span.textContent = filename;
+    li.appendChild(span);
 
-    const upBtn = document.createElement('button');
-    upBtn.type = 'button';
-    upBtn.className = 'btn btn-mini';
-    upBtn.textContent = '↑';
-    upBtn.title = 'Nach oben';
-    upBtn.disabled = idx === 0;
-    upBtn.addEventListener('click', () => handleReorder(item, idx, -1, td));
+    if (files.length > 1) {
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'btn btn-mini';
+      upBtn.textContent = '↑';
+      upBtn.title = 'Nach oben';
+      upBtn.disabled = idx === 0;
+      upBtn.addEventListener('click', () => handleReorder(item, idx, -1, td));
 
-    const downBtn = document.createElement('button');
-    downBtn.type = 'button';
-    downBtn.className = 'btn btn-mini';
-    downBtn.textContent = '↓';
-    downBtn.title = 'Nach unten';
-    downBtn.disabled = idx === files.length - 1;
-    downBtn.addEventListener('click', () => handleReorder(item, idx, 1, td));
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'btn btn-mini';
+      downBtn.textContent = '↓';
+      downBtn.title = 'Nach unten';
+      downBtn.disabled = idx === files.length - 1;
+      downBtn.addEventListener('click', () => handleReorder(item, idx, 1, td));
 
-    li.append(span, upBtn, downBtn);
+      li.append(upBtn, downBtn);
+    }
+
     ul.appendChild(li);
   });
 
