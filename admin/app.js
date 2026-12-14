@@ -1,4 +1,5 @@
 const STORAGE_KEY = 'tku_admin_config';
+const TOKEN_STORAGE_KEY = 'tku_admin_token';
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
   'https://www.googleapis.com/auth/drive',
@@ -67,6 +68,30 @@ function setSignedInUI(signedIn) {
   els.authStatus.className = signedIn ? 'badge badge-success' : 'badge';
 }
 
+function saveToken(token, expiresInSeconds) {
+  const expiresAt = Date.now() + (Number(expiresInSeconds) || 3600) * 1000;
+  localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify({ accessToken: token, expiresAt }));
+}
+
+function loadCachedToken() {
+  try {
+    const raw = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!raw) return null;
+    const { accessToken: token, expiresAt } = JSON.parse(raw);
+    if (!token || !expiresAt || Date.now() >= expiresAt - 60_000) {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      return null;
+    }
+    return token;
+  } catch {
+    return null;
+  }
+}
+
+function clearCachedToken() {
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
 function initTokenClient() {
   const { clientId } = getConfig();
   if (!clientId || !window.google?.accounts?.oauth2) return null;
@@ -80,6 +105,7 @@ function initTokenClient() {
         return;
       }
       accessToken = resp.access_token;
+      saveToken(resp.access_token, resp.expires_in);
       setSignedInUI(true);
       loadItems();
     },
@@ -95,6 +121,12 @@ async function apiFetch(url, options = {}) {
       ...(options.headers || {}),
     },
   });
+  if (res.status === 401) {
+    clearCachedToken();
+    accessToken = null;
+    setSignedInUI(false);
+    throw new Error('Sitzung abgelaufen. Bitte erneut anmelden.');
+  }
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`HTTP ${res.status}: ${errText}`);
@@ -388,13 +420,14 @@ els.btnSignin.addEventListener('click', () => {
     showBanner('Google Identity Services noch nicht geladen. Bitte kurz warten.', 'error');
     return;
   }
-  tokenClient.requestAccessToken({ prompt: 'consent' });
+  tokenClient.requestAccessToken({ prompt: '' });
 });
 
 els.btnSignout.addEventListener('click', () => {
   if (accessToken && window.google?.accounts?.oauth2) {
     google.accounts.oauth2.revoke(accessToken);
   }
+  clearCachedToken();
   accessToken = null;
   items = [];
   setSignedInUI(false);
@@ -404,3 +437,11 @@ els.btnSignout.addEventListener('click', () => {
 els.searchInput.addEventListener('input', renderItems);
 els.filterMissing.addEventListener('change', renderItems);
 els.btnRefresh.addEventListener('click', loadItems);
+
+// Restore cached session on page load
+const cachedToken = loadCachedToken();
+if (cachedToken) {
+  accessToken = cachedToken;
+  setSignedInUI(true);
+  loadItems();
+}
