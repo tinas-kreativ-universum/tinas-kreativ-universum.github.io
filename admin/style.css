@@ -239,6 +239,19 @@ th {
   border: 1px solid var(--border);
   flex-shrink: 0;
   background: var(--bg);
+  cursor: zoom-in;
+}
+
+.thumb-preview {
+  position: fixed;
+  z-index: 1000;
+  max-width: 256px;
+  max-height: 256px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+  background: var(--card);
+  pointer-events: none;
 }
 
 .src-order-item .src-list {

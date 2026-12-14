@@ -243,6 +243,23 @@ function parseSrcList(src) {
   return src.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+const thumbPreview = document.createElement('img');
+thumbPreview.className = 'thumb-preview hidden';
+thumbPreview.alt = '';
+document.body.appendChild(thumbPreview);
+
+function positionThumbPreview(rect) {
+  const gap = 10;
+  const max = 256;
+  let left = rect.right + gap;
+  if (left + max > window.innerWidth - 8) {
+    left = Math.max(8, rect.left - max - gap);
+  }
+  const top = Math.min(Math.max(8, rect.top), window.innerHeight - max - 8);
+  thumbPreview.style.left = `${left}px`;
+  thumbPreview.style.top = `${top}px`;
+}
+
 function createThumb(folderName, filename) {
   if (!folderName) return null;
   const img = document.createElement('img');
@@ -252,6 +269,14 @@ function createThumb(folderName, filename) {
   img.loading = 'lazy';
   img.addEventListener('error', () => {
     img.style.display = 'none';
+  });
+  img.addEventListener('mouseenter', () => {
+    thumbPreview.src = img.src;
+    positionThumbPreview(img.getBoundingClientRect());
+    thumbPreview.classList.remove('hidden');
+  });
+  img.addEventListener('mouseleave', () => {
+    thumbPreview.classList.add('hidden');
   });
   return img;
 }
