@@ -301,6 +301,14 @@ function renderSrcCell(td, item) {
       li.append(upBtn, downBtn);
     }
 
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-mini btn-danger-mini';
+    delBtn.textContent = '✕';
+    delBtn.title = 'Bild löschen';
+    delBtn.addEventListener('click', () => handleDeleteImage(item, idx, td));
+    li.appendChild(delBtn);
+
     ul.appendChild(li);
   });
 
@@ -326,6 +334,60 @@ async function handleReorder(item, index, direction, td) {
   } catch (err) {
     renderSrcCell(td, item);
     showBanner(`Fehler beim Speichern der Reihenfolge: ${err.message}`, 'error');
+  }
+}
+
+async function trashFileInDrive(filename, folderName, rootFolderId) {
+  const folderId = await getOrCreateCategoryFolder(folderName, rootFolderId);
+  const q = [
+    `name = '${filename.replaceAll("'", "\\'")}'`,
+    `'${folderId}' in parents`,
+    'trashed = false',
+  ].join(' and ');
+
+  const searchRes = await apiFetch(
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)`
+  );
+
+  for (const file of searchRes.files || []) {
+    await apiFetch(`https://www.googleapis.com/drive/v3/files/${file.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trashed: true }),
+    });
+  }
+}
+
+async function handleDeleteImage(item, index, td) {
+  const files = parseSrcList(item.src);
+  const filename = files[index];
+  if (!filename) return;
+
+  if (!confirm(`"${filename}" wirklich aus der Tabelle entfernen und in Google Drive in den Papierkorb verschieben?`)) {
+    return;
+  }
+
+  const { driveFolderId } = getConfig();
+  const folderName = categoryFolders[item.categoryId];
+  if (!driveFolderId || !folderName) {
+    showBanner('Drive-Ordner oder Kategorie-Zuordnung fehlt.', 'error');
+    return;
+  }
+
+  td.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  hideBanner();
+
+  try {
+    await trashFileInDrive(filename, folderName, driveFolderId);
+    files.splice(index, 1);
+    const updatedSrc = files.join(', ');
+    await updateSheetSrc(item.rowNumber, updatedSrc);
+    item.src = updatedSrc;
+    renderSrcCell(td, item);
+    showBanner(`"${filename}" gelöscht.`);
+  } catch (err) {
+    renderSrcCell(td, item);
+    showBanner(`Löschen fehlgeschlagen: ${err.message}`, 'error');
   }
 }
 

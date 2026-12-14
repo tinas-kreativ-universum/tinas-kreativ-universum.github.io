@@ -251,6 +251,15 @@ th {
   line-height: 1.2;
 }
 
+.btn-danger-mini {
+  color: var(--error-text);
+  border-color: #fecaca;
+}
+
+.btn-danger-mini:hover:not(:disabled) {
+  background: var(--error-bg);
+}
+
 .upload-cell {
   display: flex;
   align-items: center;
