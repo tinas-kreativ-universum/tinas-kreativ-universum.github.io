@@ -95,6 +95,16 @@ body {
   background: var(--primary-hover);
 }
 
+.btn-publish {
+  background: #059669;
+  border-color: #059669;
+  color: #fff;
+}
+
+.btn-publish:hover:not(:disabled) {
+  background: #047857;
+}
+
 .btn-icon {
   padding: 0.45rem 0.6rem;
 }

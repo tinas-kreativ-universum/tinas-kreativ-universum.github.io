@@ -12,6 +12,7 @@
     <h1>Bild-Upload Admin</h1>
     <div class="auth-controls">
       <span id="auth-status" class="badge badge-muted">Nicht angemeldet</span>
+      <button id="btn-publish" class="btn btn-publish hidden" type="button">Veröffentlichen</button>
       <button id="btn-signin" class="btn btn-primary" type="button">Mit Google anmelden</button>
       <button id="btn-signout" class="btn btn-secondary hidden" type="button">Abmelden</button>
       <button id="btn-settings" class="btn btn-icon" type="button" title="Einstellungen">⚙️</button>
@@ -34,6 +35,14 @@
         <label>
           <span>Google Drive Hauptordner ID (für Kategorie-Unterordner)</span>
           <input type="text" id="cfg-drive-folder-id" placeholder="1AbCdEfGhIjKlMnOpQrStUvWxYz" required>
+        </label>
+        <label>
+          <span>GitHub Repo (für Veröffentlichen, z. B. user/page-generator)</span>
+          <input type="text" id="cfg-github-repo" placeholder="owner/page-generator">
+        </label>
+        <label>
+          <span>GitHub Personal Access Token (Actions: Read &amp; Write)</span>
+          <input type="password" id="cfg-github-pat" placeholder="github_pat_...">
         </label>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">Speichern</button>

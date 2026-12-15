@@ -14,6 +14,7 @@ const els = {
   authStatus: document.getElementById('auth-status'),
   btnSignin: document.getElementById('btn-signin'),
   btnSignout: document.getElementById('btn-signout'),
+  btnPublish: document.getElementById('btn-publish'),
   btnSettings: document.getElementById('btn-settings'),
   btnCloseSettings: document.getElementById('btn-close-settings'),
   settingsPanel: document.getElementById('settings-panel'),
@@ -21,6 +22,8 @@ const els = {
   cfgClientId: document.getElementById('cfg-client-id'),
   cfgSpreadsheetId: document.getElementById('cfg-spreadsheet-id'),
   cfgDriveFolderId: document.getElementById('cfg-drive-folder-id'),
+  cfgGithubRepo: document.getElementById('cfg-github-repo'),
+  cfgGithubPat: document.getElementById('cfg-github-pat'),
   workspace: document.getElementById('workspace'),
   welcomePanel: document.getElementById('welcome-panel'),
   searchInput: document.getElementById('search-input'),
@@ -47,6 +50,8 @@ function loadConfigIntoForm() {
   els.cfgClientId.value = cfg.clientId || '';
   els.cfgSpreadsheetId.value = cfg.spreadsheetId || '';
   els.cfgDriveFolderId.value = cfg.driveFolderId || '';
+  els.cfgGithubRepo.value = cfg.githubRepo || '';
+  els.cfgGithubPat.value = cfg.githubPat || '';
 }
 
 function showBanner(message, type = 'success') {
@@ -62,6 +67,7 @@ function hideBanner() {
 function setSignedInUI(signedIn) {
   els.btnSignin.classList.toggle('hidden', signedIn);
   els.btnSignout.classList.toggle('hidden', !signedIn);
+  els.btnPublish.classList.toggle('hidden', !signedIn);
   els.workspace.classList.toggle('hidden', !signedIn);
   els.welcomePanel.classList.toggle('hidden', signedIn);
   els.authStatus.textContent = signedIn ? 'Angemeldet' : 'Nicht angemeldet';
@@ -582,6 +588,8 @@ els.settingsForm.addEventListener('submit', (e) => {
     clientId: els.cfgClientId.value.trim(),
     spreadsheetId: els.cfgSpreadsheetId.value.trim(),
     driveFolderId: els.cfgDriveFolderId.value.trim(),
+    githubRepo: els.cfgGithubRepo.value.trim(),
+    githubPat: els.cfgGithubPat.value.trim(),
   });
   els.settingsPanel.classList.add('hidden');
   showBanner('Einstellungen gespeichert.');
@@ -617,6 +625,49 @@ els.btnSignout.addEventListener('click', () => {
 els.searchInput.addEventListener('input', renderItems);
 els.filterMissing.addEventListener('change', renderItems);
 els.btnRefresh.addEventListener('click', loadItems);
+
+els.btnPublish.addEventListener('click', async () => {
+  const { githubRepo, githubPat } = getConfig();
+  if (!githubRepo || !githubPat) {
+    loadConfigIntoForm();
+    els.settingsPanel.classList.remove('hidden');
+    showBanner('Bitte zuerst GitHub Repo und Personal Access Token in den Einstellungen eintragen.', 'error');
+    return;
+  }
+
+  els.btnPublish.disabled = true;
+  els.btnPublish.textContent = 'Startet...';
+  hideBanner();
+
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${githubRepo}/actions/workflows/publish-tku.yml/dispatches`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${githubPat}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ref: 'main' }),
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`HTTP ${res.status}: ${errText}`);
+    }
+
+    els.statusBanner.innerHTML = `Build gestartet! Status prüfen: <a href="https://github.com/${escapeHtml(githubRepo)}/actions" target="_blank" rel="noopener">GitHub Actions</a>`;
+    els.statusBanner.className = 'banner banner-success';
+    els.statusBanner.classList.remove('hidden');
+  } catch (err) {
+    showBanner(`Veröffentlichen fehlgeschlagen: ${err.message}`, 'error');
+  } finally {
+    els.btnPublish.disabled = false;
+    els.btnPublish.textContent = 'Veröffentlichen';
+  }
+});
 
 // Restore cached session on page load
 const cachedToken = loadCachedToken();
