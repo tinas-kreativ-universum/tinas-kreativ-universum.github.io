@@ -8,7 +8,9 @@ const SCOPES = [
 let accessToken = null;
 let tokenClient = null;
 let items = [];
+let categories = [];
 let categoryFolders = {};
+let categoryNames = {};
 
 const els = {
   authStatus: document.getElementById('auth-status'),
@@ -158,7 +160,10 @@ async function loadItems() {
       apiFetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${categoriesRange}`),
     ]);
 
-    categoryFolders = parseCategoryFolders(categoriesData.values || []);
+    const parsed = parseCategories(categoriesData.values || []);
+    categories = parsed.list;
+    categoryFolders = parsed.folders;
+    categoryNames = parsed.names;
 
     const rows = itemsData.values || [];
     items = rows.slice(1).map((row, idx) => ({
@@ -175,25 +180,31 @@ async function loadItems() {
   }
 }
 
-function parseCategoryFolders(rows) {
-  if (rows.length < 2) return {};
+function parseCategories(rows) {
+  if (rows.length < 2) return { list: [], folders: {}, names: {} };
   const headers = rows[0].map((h) => (h || '').trim().toLowerCase());
   const idIdx = headers.findIndex((h) => h === 'id' || h === 'category id');
+  const nameIdx = headers.findIndex((h) => h === 'name');
   const folderIdx = headers.findIndex((h) => h === 'image folder');
 
   if (idIdx === -1 || folderIdx === -1) {
     throw new Error('Spalten "ID" oder "Image Folder" im Tabellenblatt "Categories" nicht gefunden.');
   }
 
-  const map = {};
+  const list = [];
+  const folders = {};
+  const names = {};
   for (const row of rows.slice(1)) {
     const id = (row[idIdx] || '').trim();
     const folder = (row[folderIdx] || '').trim();
+    const name = nameIdx !== -1 ? (row[nameIdx] || '').trim() : folder;
     if (id && folder) {
-      map[id] = folder;
+      list.push({ id, name: name || folder, folder });
+      folders[id] = folder;
+      names[id] = name || folder;
     }
   }
-  return map;
+  return { list, folders, names };
 }
 
 function renderItems() {
@@ -203,9 +214,11 @@ function renderItems() {
   const filtered = items.filter((item) => {
     if (onlyMissing && item.src !== '') return false;
     if (!query) return true;
+    const catName = (categoryNames[item.categoryId] || '').toLowerCase();
     return (
       item.name.toLowerCase().includes(query) ||
-      item.categoryId.toLowerCase().includes(query)
+      item.categoryId.toLowerCase().includes(query) ||
+      catName.includes(query)
     );
   });
 
@@ -216,15 +229,10 @@ function renderItems() {
 
   els.itemsBody.innerHTML = '';
   for (const item of filtered) {
-    const folderName = categoryFolders[item.categoryId];
-    const catLabel = item.categoryId
-      ? (folderName ? `${item.categoryId} (${folderName})` : `${item.categoryId} (?)`)
-      : '—';
-
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>${item.rowNumber}</td>
-      <td>${escapeHtml(catLabel)}</td>
+      <td class="cat-cell"></td>
       <td>${escapeHtml(item.name)}</td>
       <td class="src-cell"></td>
       <td>
@@ -234,6 +242,24 @@ function renderItems() {
         </div>
       </td>
     `;
+
+    const select = document.createElement('select');
+    select.className = 'category-select';
+    if (!categoryFolders[item.categoryId]) {
+      const opt = document.createElement('option');
+      opt.value = item.categoryId;
+      opt.textContent = item.categoryId ? `${item.categoryId} (?)` : '—';
+      select.appendChild(opt);
+    }
+    for (const cat of categories) {
+      const opt = document.createElement('option');
+      opt.value = cat.id;
+      opt.textContent = cat.name;
+      if (cat.id === item.categoryId) opt.selected = true;
+      select.appendChild(opt);
+    }
+    select.addEventListener('change', () => handleCategoryChange(item, select));
+    tr.querySelector('.cat-cell').appendChild(select);
 
     renderSrcCell(tr.querySelector('.src-cell'), item);
 
@@ -513,17 +539,126 @@ async function uploadFileToDrive(file, folderId, targetFilename) {
   });
 }
 
-async function updateSheetSrc(rowNumber, newSrc) {
+async function updateSheetCell(cell, value) {
   const { spreadsheetId } = getConfig();
-  const range = encodeURIComponent(`Items!G${rowNumber}`);
+  const range = encodeURIComponent(`Items!${cell}`);
   return apiFetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?valueInputOption=USER_ENTERED`,
     {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ values: [[newSrc]] }),
+      body: JSON.stringify({ values: [[value]] }),
     }
   );
+}
+
+async function updateSheetSrc(rowNumber, newSrc) {
+  return updateSheetCell(`G${rowNumber}`, newSrc);
+}
+
+async function findFileInFolder(filename, folderId) {
+  const q = [
+    `name = '${filename.replaceAll("'", "\\'")}'`,
+    `'${folderId}' in parents`,
+    'trashed = false',
+  ].join(' and ');
+  const res = await apiFetch(
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name)`
+  );
+  return res.files?.[0] || null;
+}
+
+async function getUniqueTargetFilename(filename, targetFolderId) {
+  if (!(await findFileInFolder(filename, targetFolderId))) {
+    return filename;
+  }
+  const dotIdx = filename.lastIndexOf('.');
+  const stem = dotIdx > 0 ? filename.slice(0, dotIdx) : filename;
+  const ext = dotIdx > 0 ? filename.slice(dotIdx) : '';
+  let counter = 2;
+  while (await findFileInFolder(`${stem}_${counter}${ext}`, targetFolderId)) {
+    counter += 1;
+  }
+  return `${stem}_${counter}${ext}`;
+}
+
+async function handleCategoryChange(item, select) {
+  const newCatId = select.value;
+  const oldCatId = item.categoryId;
+  if (newCatId === oldCatId) return;
+
+  const oldName = categoryNames[oldCatId] || oldCatId || '—';
+  const newName = categoryNames[newCatId] || newCatId;
+
+  if (!confirm(`"${item.name}" wirklich von "${oldName}" nach "${newName}" verschieben?`)) {
+    select.value = oldCatId;
+    return;
+  }
+
+  const { driveFolderId } = getConfig();
+  const oldFolderName = categoryFolders[oldCatId];
+  const newFolderName = categoryFolders[newCatId];
+
+  if (!driveFolderId || !newFolderName) {
+    showBanner('Drive-Ordner oder Ziel-Kategorie fehlt.', 'error');
+    select.value = oldCatId;
+    return;
+  }
+
+  select.disabled = true;
+  hideBanner();
+
+  try {
+    const files = parseSrcList(item.src);
+    const updatedFiles = [...files];
+    let renamed = false;
+
+    if (files.length > 0 && oldFolderName) {
+      const [oldFolderId, newFolderId] = await Promise.all([
+        getOrCreateCategoryFolder(oldFolderName, driveFolderId),
+        getOrCreateCategoryFolder(newFolderName, driveFolderId),
+      ]);
+
+      for (let i = 0; i < files.length; i++) {
+        const filename = files[i];
+        const driveFile = await findFileInFolder(filename, oldFolderId);
+        if (!driveFile) continue;
+
+        const targetName = await getUniqueTargetFilename(filename, newFolderId);
+        const body = targetName !== filename ? JSON.stringify({ name: targetName }) : undefined;
+
+        await apiFetch(
+          `https://www.googleapis.com/drive/v3/files/${driveFile.id}?addParents=${encodeURIComponent(newFolderId)}&removeParents=${encodeURIComponent(oldFolderId)}`,
+          {
+            method: 'PATCH',
+            headers: body ? { 'Content-Type': 'application/json' } : {},
+            body,
+          }
+        );
+
+        if (targetName !== filename) {
+          updatedFiles[i] = targetName;
+          renamed = true;
+        }
+      }
+    }
+
+    await updateSheetCell(`A${item.rowNumber}`, newCatId);
+    item.categoryId = newCatId;
+
+    if (renamed) {
+      const updatedSrc = updatedFiles.join(', ');
+      await updateSheetSrc(item.rowNumber, updatedSrc);
+      item.src = updatedSrc;
+    }
+
+    renderItems();
+    showBanner(`"${item.name}" nach "${newName}" verschoben.`);
+  } catch (err) {
+    select.value = oldCatId;
+    select.disabled = false;
+    showBanner(`Verschieben fehlgeschlagen: ${err.message}`, 'error');
+  }
 }
 
 async function handleUpload(item, fileInput, uploadBtn) {
