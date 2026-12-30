@@ -407,11 +407,22 @@ async function trashFileInDrive(filename, folderName, rootFolderId) {
   );
 
   for (const file of searchRes.files || []) {
-    await apiFetch(`https://www.googleapis.com/drive/v3/files/${file.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ trashed: true }),
-    });
+    try {
+      await apiFetch(`https://www.googleapis.com/drive/v3/files/${file.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trashed: true }),
+      });
+    } catch (err) {
+      if (!err.message.startsWith('HTTP 403:')) {
+        throw err;
+      }
+      // Non-owners cannot trash shared files; remove from the category folder instead.
+      await apiFetch(
+        `https://www.googleapis.com/drive/v3/files/${file.id}?removeParents=${encodeURIComponent(folderId)}`,
+        { method: 'PATCH' }
+      );
+    }
   }
 }
 
